@@ -1,0 +1,26 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+/build/
+/dist/
+*.egg-info/
+
+# Environments
+venv/
+.env
+
+# Testing
+.pytest_cache/
+/tests/__pycache__
+/tests/*.py[cod]
+
+# Logs
+*.log
+
+# Misc
+.DS_Store
+*.sqlite3
+api_test.txt

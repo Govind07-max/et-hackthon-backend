@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-COLLECTION_NAME = "Knowledge_agent"
+COLLECTION_NAME = "enterprise_knowledge"
 DEFAULT_TOP_K = 5
 
 

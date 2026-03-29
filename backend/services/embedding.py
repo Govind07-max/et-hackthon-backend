@@ -12,8 +12,8 @@ def _get_model():
         try:
             from sentence_transformers import SentenceTransformer
             _model = SentenceTransformer("all-MiniLM-L6-v2")
-        except ImportError:
-            logger.warning("sentence-transformers not installed – embeddings disabled.")
+        except (ImportError, Exception) as e:
+            logger.warning("Embedding model failed to load (possibly no internet): %s. Using zero-vectors.", e)
             return None
     return _model
 

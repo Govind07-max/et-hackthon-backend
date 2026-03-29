@@ -4,6 +4,7 @@ Shared FastAPI dependencies: Qdrant client, checkpointer, auth header.
 from __future__ import annotations
 
 import os
+import logging
 from functools import lru_cache
 from typing import Annotated
 
@@ -15,6 +16,8 @@ QDRANT_URL = os.environ.get("QDRANT_URL", "http://localhost:6333")
 QDRANT_API_KEY = os.environ.get("QDRANT_API_KEY", "")
 COLLECTION_NAME = "enterprise_knowledge"
 VECTOR_SIZE = 384  # all-MiniLM-L6-v2
+
+logger = logging.getLogger(__name__)
 
 
 @lru_cache(maxsize=1)
@@ -40,7 +43,14 @@ async def ensure_collection(client: AsyncQdrantClient) -> None:
 
 async def get_qdrant() -> AsyncQdrantClient:
     client = get_async_qdrant()
-    await ensure_collection(client)
+    try:
+        await ensure_collection(client)
+    except Exception as exc:
+        logger.error("Failed to connect to Qdrant: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Knowledge base (Qdrant) is unavailable. Please ensure it is running on {QDRANT_URL}.",
+        )
     return client
 
 

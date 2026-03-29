@@ -67,10 +67,9 @@ def _chunk_text(text: str, chunk_size: int = 512, overlap: int = 64) -> list[str
 
 
 def _embed(texts: list[str]) -> list[list[float]]:
-    """Embed texts with sentence-transformers all-MiniLM-L6-v2."""
-    from sentence_transformers import SentenceTransformer
-    model = SentenceTransformer("all-MiniLM-L6-v2")
-    return model.encode(texts, show_progress_bar=False).tolist()
+    """Embed texts with sentence-transformers via centralized service."""
+    from services.embedding import get_embedding
+    return [get_embedding(t) for t in texts]
 
 
 # ── Background indexing task ─────────────────────────────────────
@@ -125,37 +124,41 @@ async def upload_document(
     qdrant: AsyncQdrantClient = Depends(get_qdrant),
     _auth: str = Depends(verify_company_id),
 ) -> UploadResponse:
-    content_type = file.content_type or ""
-    if content_type not in SUPPORTED_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported file type '{content_type}'. Allowed: PDF, CSV, TXT, DOCX",
+    try:
+        content_type = file.content_type or ""
+        if content_type not in SUPPORTED_TYPES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unsupported file type '{content_type}'. Allowed: PDF, CSV, TXT, DOCX",
+            )
+
+        content = await file.read()
+        text = _extract_text(content, content_type, file.filename or "upload")
+        chunks = _chunk_text(text)
+        embeddings = _embed(chunks)
+
+        doc_id = str(uuid.uuid4())
+        metadata = {
+            "company_id": company_id,
+            "department": department or "general",
+            "filename": file.filename or "upload",
+            "indexed_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        background_tasks.add_task(
+            _index_to_qdrant, qdrant, doc_id, chunks, embeddings, metadata
         )
 
-    content = await file.read()
-    text = _extract_text(content, content_type, file.filename or "upload")
-    chunks = _chunk_text(text)
-    embeddings = _embed(chunks)
-
-    doc_id = str(uuid.uuid4())
-    metadata = {
-        "company_id": company_id,
-        "department": department or "general",
-        "filename": file.filename or "upload",
-        "indexed_at": datetime.now(timezone.utc).isoformat(),
-    }
-
-    background_tasks.add_task(
-        _index_to_qdrant, qdrant, doc_id, chunks, embeddings, metadata
-    )
-
-    return UploadResponse(
-        doc_id=doc_id,
-        filename=file.filename or "upload",
-        chunk_count=len(chunks),
-        status="indexed",
-        message=f"Indexing {len(chunks)} chunks in background. doc_id={doc_id}",
-    )
+        return UploadResponse(
+            doc_id=doc_id,
+            filename=file.filename or "upload",
+            chunk_count=len(chunks),
+            status="indexed",
+            message=f"Indexing {len(chunks)} chunks in background. doc_id={doc_id}",
+        )
+    except Exception as e:
+        logger.exception("Manual catch in upload_document: %s", e)
+        raise HTTPException(status_code=500, detail=f"Internal Server Error: {str(e)}")
 
 
 # ── GET /enterprise/data/list ────────────────────────────────────

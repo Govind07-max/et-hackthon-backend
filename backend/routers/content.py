@@ -217,6 +217,7 @@ async def _stream_pipeline(req: StreamRequest) -> AsyncGenerator[str, None]:
         yield _sse("complete", {
             "session_id": str(session_id),
             "status": "completed",
+            "generated_post": _extract_post(final_state, req.platform.value, req.locale).model_dump() if _extract_post(final_state, req.platform.value, req.locale) else None,
             "metrics": _extract_metrics(final_state, elapsed).model_dump(),
         })
 
